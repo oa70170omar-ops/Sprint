@@ -1,0 +1,130 @@
+-- Roblox Style Environment Test Speed Button (Adidas Aura Edition)
+-- Compatibility: Delta Executor
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+-- Create UI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "EnvTestGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Main Button
+local SpeedButton = Instance.new("TextButton")
+SpeedButton.Name = "SpeedButton"
+SpeedButton.Size = UDim2.new(0, 150, 0, 50)
+SpeedButton.Position = UDim2.new(0.05, 0, 0.85, 0)
+SpeedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+SpeedButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedButton.Font = Enum.Font.GothamBold
+SpeedButton.TextSize = 14
+SpeedButton.Text = "SPEED: OFF"
+SpeedButton.ClipsDescendants = true
+SpeedButton.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = SpeedButton
+
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(60, 60, 60)
+UIStroke.Thickness = 1.5
+UIStroke.Parent = SpeedButton
+
+-- Configuration
+local isSpeedEnabled = false
+local normalSpeed = 16
+local fastSpeed = 60
+local normalFOV = 70
+local fastFOV = 100 
+
+-- adidas aura - run Animation ID Integration
+local adidasAuraRunId = "rbxassetid://123973978164540" 
+local auraAnimation = Instance.new("Animation")
+auraAnimation.AnimationId = adidasAuraRunId
+local loadedTrack = nil
+local movementConnection = nil
+
+-- Function to handle FOV and Color Tweens
+local function tweenCameraAndButton(targetFOV, targetColor, targetText)
+	local tweenInfo = TweenInfo.new(0.4, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+	
+	local cameraTween = TweenService:Create(camera, tweenInfo, {FieldOfView = targetFOV})
+	local buttonColorTween = TweenService:Create(SpeedButton, tweenInfo, {BackgroundColor3 = targetColor})
+	
+	cameraTween:Play()
+	buttonColorTween:Play()
+	SpeedButton.Text = targetText
+end
+
+-- Function to clean up movement loop
+local function stopMovementCheck()
+	if movementConnection then
+		movementConnection:Disconnect()
+		movementConnection = nil
+	end
+	if loadedTrack then
+		loadedTrack:Stop(0.25) -- Smooth fade-out blend
+	end
+end
+
+-- Function to monitor active movement
+local function startMovementCheck(humanoid)
+	stopMovementCheck() 
+	
+	if not loadedTrack then
+		loadedTrack = humanoid:WaitForChild("Animator"):LoadAnimation(auraAnimation)
+		loadedTrack.Priority = Enum.AnimationPriority.Action -- Overrides standard walking cycles
+	end
+
+	movementConnection = RunService.RenderStepped:Connect(function()
+		-- Checks if the character is intentionally moving
+		if humanoid.MoveDirection.Magnitude > 0 and isSpeedEnabled then
+			if not loadedTrack.IsPlaying then
+				loadedTrack:Play(0.2) -- Smooth fade-in
+				loadedTrack:AdjustSpeed(2.0) -- Paces the aura style to match 60 speed
+			end
+		else
+			-- Stops the track cleanly when standing perfectly still
+			if loadedTrack.IsPlaying then
+				loadedTrack:Stop(0.25) 
+			end
+		end
+	end)
+end
+
+-- Main Toggle Logic
+SpeedButton.MouseButton1Click:Connect(function()
+	local character = player.Character
+	if not character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	
+	isSpeedEnabled = not isSpeedEnabled
+	
+	if isSpeedEnabled then
+		humanoid.WalkSpeed = fastSpeed
+		tweenCameraAndButton(fastFOV, Color3.fromRGB(0, 130, 200), "SPEED: ON")
+		startMovementCheck(humanoid)
+	else
+		humanoid.WalkSpeed = normalSpeed
+		tweenCameraAndButton(normalFOV, Color3.fromRGB(35, 35, 35), "SPEED: OFF")
+		stopMovementCheck()
+	end
+end)
+
+-- Handle Character Respawning
+player.CharacterAdded:Connect(function(newCharacter)
+	isSpeedEnabled = false
+	stopMovementCheck()
+	SpeedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	SpeedButton.Text = "SPEED: OFF"
+	camera.FieldOfView = normalFOV
+	loadedTrack = nil
+end)
