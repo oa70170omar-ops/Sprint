@@ -1,0 +1,184 @@
+-- Roblox Style Environment Test Speed Button (Full Style Suite)
+-- Compatibility: Delta Executor
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+-- Create UI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "EnvTestGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+local SpeedButton = Instance.new("TextButton")
+SpeedButton.Name = "SpeedButton"
+SpeedButton.Size = UDim2.new(0, 150, 0, 50)
+SpeedButton.Position = UDim2.new(0.05, 0, 0.85, 0)
+SpeedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+SpeedButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedButton.Font = Enum.Font.GothamBold
+SpeedButton.TextSize = 14
+SpeedButton.Text = "SPEED: OFF"
+SpeedButton.ClipsDescendants = true
+SpeedButton.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = SpeedButton
+
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(60, 60, 60)
+UIStroke.Thickness = 1.5
+UIStroke.Parent = SpeedButton
+
+-- Configuration
+local isSpeedEnabled = false
+local normalSpeed = 16
+local fastSpeed = 60
+local normalFOV = 70
+local fastFOV = 100 
+
+local movementConnection = nil
+
+-- Safely reset all joints back to standard Roblox configurations
+local function resetJoints(character)
+	if not character then return end
+	local function reset(motor, originalC0)
+		if motor and originalC0 then
+			TweenService:Create(motor, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {C0 = originalC0}):Play()
+		end
+	end
+	
+	local baseRootC0 = CFrame.new(0, 0, 0) * CFrame.Angles(math.rad(-90), 0, math.rad(180))
+	
+	if character:FindFirstChild("LowerTorso") then -- R15
+		reset(character.LowerTorso:FindFirstChild("RootJoint"), baseRootC0)
+		reset(character.LeftUpperArm:FindFirstChild("LeftShoulder"), CFrame.new(-1, 0.5, 0) * CFrame.Angles(0, math.rad(-90), 0))
+		reset(character.RightUpperArm:FindFirstChild("RightShoulder"), CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0))
+	elseif character:FindFirstChild("HumanoidRootPart") then -- R6
+		reset(character.HumanoidRootPart:FindFirstChild("RootJoint"), baseRootC0)
+		if character:FindFirstChild("Left Arm") then reset(character.Torso:FindFirstChild("Left Shoulder"), CFrame.new(-1, 0.5, 0) * CFrame.Angles(0, math.rad(-90), 0)) end
+		if character:FindFirstChild("Right Arm") then reset(character.Torso:FindFirstChild("Right Shoulder"), CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0)) end
+	end
+end
+
+-- Full Multi-Stance Movement Loop
+local function startAuraMovement(character, humanoid)
+	if movementConnection then movementConnection:Disconnect() end
+	
+	local isR15 = character:FindFirstChild("LowerTorso") ~= nil
+	local rootJoint = isR15 and character.LowerTorso:WaitForChild("RootJoint", 2) or character:WaitForChild("HumanoidRootPart"):WaitForChild("RootJoint", 2)
+	
+	local leftShoulder = isR15 and character.LeftUpperArm:WaitForChild("LeftShoulder", 2) or character:WaitForChild("Torso") and character.Torso:WaitForChild("Left Shoulder", 2)
+	local rightShoulder = isR15 and character.RightUpperArm:WaitForChild("RightShoulder", 2) or character:WaitForChild("Torso") and character.Torso:WaitForChild("Right Shoulder", 2)
+	
+	local baseRoot = CFrame.new(0, 0, 0) * CFrame.Angles(math.rad(-90), 0, math.rad(180))
+	local baseLeft = CFrame.new(-1, 0.5, 0) * CFrame.Angles(0, math.rad(-90), 0)
+	local baseRight = CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0)
+	
+	local waveTimer = 0
+	
+	movementConnection = RunService.RenderStepped:Connect(function()
+		if not humanoid or not humanoid.Parent then return end
+		if not isSpeedEnabled then return end
+		
+		waveTimer = waveTimer + 0.32
+		local isMoving = humanoid.MoveDirection.Magnitude > 0
+		local isJumping = humanoid:GetState() == Enum.HumanoidStateType.Jumping or humanoid:GetState() == Enum.HumanoidStateType.Freefall
+		
+		-- Target variables for dynamic interpolation (lerping)
+		local targetRootC0 = baseRoot
+		local targetLeftC0 = baseLeft
+		local targetRightC0 = baseRight
+		
+		if isJumping then
+			-- JUMP STYLE: Sleek tilted aerial posture
+			targetRootC0 = baseRoot * CFrame.new(0, 0.2, 0) * CFrame.Angles(math.rad(-12), 0, 0)
+			if isR15 then
+				targetLeftC0 = baseLeft * CFrame.Angles(math.rad(-45), 0, math.rad(-15))
+				targetRightC0 = baseRight * CFrame.Angles(math.rad(45), 0, math.rad(15))
+			else
+				targetLeftC0 = CFrame.new(-1.5, 0.5, 0) * CFrame.Angles(math.rad(45), 0, math.rad(-10))
+				targetRightC0 = CFrame.new(1.5, 0.5, 0) * CFrame.Angles(math.rad(45), 0, math.rad(10))
+			end
+			
+		elseif isMoving then
+			-- WALK/RUN STYLE: Aggressive ninja lean, arms fully locked back
+			local runBobbing = math.abs(math.sin(waveTimer * 1.5)) * -0.22
+			local lateralSway = math.sin(waveTimer) * 0.04
+			
+			targetRootC0 = baseRoot * CFrame.new(lateralSway, runBobbing, 0) * CFrame.Angles(math.rad(-28), 0, 0)
+			if isR15 then
+				targetLeftC0 = baseLeft * CFrame.Angles(math.rad(-75), math.rad(-15), math.rad(-20))
+				targetRightC0 = baseRight * CFrame.Angles(math.rad(75), math.rad(-15), math.rad(20))
+			else
+				targetLeftC0 = CFrame.new(-1.5, 0.5, 0) * CFrame.Angles(math.rad(75), 0, math.rad(-15))
+				targetRightC0 = CFrame.new(1.5, 0.5, 0) * CFrame.Angles(math.rad(75), 0, math.rad(15))
+			end
+			
+			-- Scale active base running cycles to look completely fluid
+			for _, track in ipairs(humanoid:GetPlayingAnimationTracks()) do
+				if track.Name:lower():find("run") or track.Name:lower():find("walk") then
+					track:AdjustSpeed(2.5)
+				end
+			end
+			
+		else
+			-- IDLE STYLE: Hands locked ready, subtle micro-breathing bounce
+			local idleBreathe = math.sin(waveTimer * 0.25) * 0.03
+			targetRootC0 = baseRoot * CFrame.new(0, idleBreathe, 0) * CFrame.Angles(math.rad(-2), 0, 0)
+			if isR15 then
+				targetLeftC0 = baseLeft * CFrame.Angles(math.rad(-10), 0, math.rad(-5))
+				targetRightC0 = baseRight * CFrame.Angles(math.rad(10), 0, math.rad(5))
+			else
+				targetLeftC0 = CFrame.new(-1.5, 0.5, 0) * CFrame.Angles(math.rad(10), 0, math.rad(-5))
+				targetRightC0 = CFrame.new(1.5, 0.5, 0) * CFrame.Angles(math.rad(10), 0, math.rad(5))
+			end
+		end
+		
+		-- Smoothly apply joint matrices every single frame (0.2 alpha Lerp)
+		if rootJoint then rootJoint.C0 = rootJoint.C0:Lerp(targetRootC0, 0.2) end
+		if leftShoulder then leftShoulder.C0 = leftShoulder.C0:Lerp(targetLeftC0, 0.2) end
+		if rightShoulder then rightShoulder.C0 = rightShoulder.C0:Lerp(targetRightC0, 0.2) end
+	end)
+end
+
+-- UI Control Handler
+local function tweenUI(targetFOV, targetColor, targetText)
+	local tweenInfo = TweenInfo.new(0.4, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+	TweenService:Create(camera, tweenInfo, {FieldOfView = targetFOV}):Play()
+	TweenService:Create(SpeedButton, tweenInfo, {BackgroundColor3 = targetColor}):Play()
+	SpeedButton.Text = targetText
+end
+
+SpeedButton.MouseButton1Click:Connect(function()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	
+	isSpeedEnabled = not isSpeedEnabled
+	
+	if isSpeedEnabled then
+		humanoid.WalkSpeed = fastSpeed
+		tweenUI(fastFOV, Color3.fromRGB(0, 130, 200), "SPEED: ON")
+		startAuraMovement(character, humanoid)
+	else
+		humanoid.WalkSpeed = normalSpeed
+		tweenUI(normalFOV, Color3.fromRGB(35, 35, 35), "SPEED: OFF")
+		if movementConnection then movementConnection:Disconnect() end
+		resetJoints(character)
+	end
+end)
+
+player.CharacterAdded:Connect(function(newCharacter)
+	isSpeedEnabled = false
+	if movementConnection then movementConnection:Disconnect() end
+	SpeedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	SpeedButton.Text = "SPEED: OFF"
+	camera.FieldOfView = normalFOV
+end)
