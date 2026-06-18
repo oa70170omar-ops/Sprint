@@ -1,0 +1,150 @@
+-- Roblox Style Environment Test Speed Button (Adidas Aura Physical Recreation)
+-- Compatibility: Delta Executor
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+-- Create UI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "EnvTestGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+local SpeedButton = Instance.new("TextButton")
+SpeedButton.Name = "SpeedButton"
+SpeedButton.Size = UDim2.new(0, 150, 0, 50)
+SpeedButton.Position = UDim2.new(0.05, 0, 0.85, 0)
+SpeedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+SpeedButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedButton.Font = Enum.Font.GothamBold
+SpeedButton.TextSize = 14
+SpeedButton.Text = "SPEED: OFF"
+SpeedButton.ClipsDescendants = true
+SpeedButton.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = SpeedButton
+
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(60, 60, 60)
+UIStroke.Thickness = 1.5
+UIStroke.Parent = SpeedButton
+
+-- Configuration
+local isSpeedEnabled = false
+local normalSpeed = 16
+local fastSpeed = 60
+local normalFOV = 70
+local fastFOV = 100 
+
+local movementConnection = nil
+
+-- Safely clear custom motor configurations
+local function resetJoints(character)
+	if not character then return end
+	local function reset(motor, originalC0)
+		if motor and originalC0 then
+			TweenService:Create(motor, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {C0 = originalC0}):Play()
+		end
+	end
+	
+	if character:FindFirstChild("LowerTorso") then -- R15 Check
+		reset(character.LowerTorso:FindFirstChild("RootJoint"), CFrame.new(0,0,0) * CFrame.Angles(math.rad(-90), 0, math.rad(180)))
+		reset(character.LeftUpperArm:FindFirstChild("LeftShoulder"), CFrame.new(-1, 0.5, 0) * CFrame.Angles(0, math.rad(-90), 0))
+		reset(character.RightUpperArm:FindFirstChild("RightShoulder"), CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0))
+	elseif character:FindFirstChild("HumanoidRootPart") then -- R6 Fallback
+		reset(character.HumanoidRootPart:FindFirstChild("RootJoint"), CFrame.new(0,0,0) * CFrame.Angles(math.rad(-90), 0, math.rad(180)))
+	end
+end
+
+-- Procedural movement compiler matching adidas aura style profiles
+local function startAuraMovement(character, humanoid)
+	if movementConnection then movementConnection:Disconnect() end
+	
+	-- Locate target motor parts
+	local isR15 = character:FindFirstChild("LowerTorso") ~= nil
+	local rootJoint = isR15 and character.LowerTorso:WaitForChild("RootJoint", 2) or character:WaitForChild("HumanoidRootPart"):WaitForChild("RootJoint", 2)
+	local leftShoulder = isR15 and character.LeftUpperArm:WaitForChild("LeftShoulder", 2)
+	local rightShoulder = isR15 and character.RightUpperArm:WaitForChild("RightShoulder", 2)
+	
+	-- Store clean bases
+	local baseRoot = CFrame.new(0,0,0) * CFrame.Angles(math.rad(-90), 0, math.rad(180))
+	local baseLeft = CFrame.new(-1, 0.5, 0) * CFrame.Angles(0, math.rad(-90), 0)
+	local baseRight = CFrame.new(1, 0.5, 0) * CFrame.Angles(0, math.rad(90), 0)
+	
+	local waveTimer = 0
+	
+	movementConnection = RunService.RenderStepped:Connect(function()
+		if not humanoid or not humanoid.Parent then return end
+		
+		if humanoid.MoveDirection.Magnitude > 0 and isSpeedEnabled then
+			waveTimer = waveTimer + 0.28 -- Speed frequency multiplier
+			
+			-- Recreating the classic aura profile structure:
+			local bodyTilt = math.rad(-18) -- Aggressive leaning angle
+			local strideBounce = math.sin(waveTimer * 2) * 0.15 -- High running step bounce
+			local armSwing = math.sin(waveTimer) * 0.65 -- Wide track arm swing physics
+			
+			-- Apply procedural matrix alterations
+			if rootJoint then
+				rootJoint.C0 = baseRoot * CFrame.new(0, strideBounce, 0) * CFrame.Angles(bodyTilt, 0, 0)
+			end
+			
+			if isR15 and leftShoulder and rightShoulder then
+				leftShoulder.C0 = baseLeft * CFrame.Angles(armSwing, 0, math.rad(-10))
+				rightShoulder.C0 = baseRight * CFrame.Angles(-armSwing, 0, math.rad(10))
+			end
+			
+			-- Speed up regular leg cycle tracks to balance out the look
+			for _, track in ipairs(humanoid:GetPlayingAnimationTracks()) do
+				if track.Name:lower():find("run") or track.Name:lower():find("walk") then
+					track:AdjustSpeed(2.5)
+				end
+			end
+		else
+			-- Instant recovery to steady stance when player input stops
+			resetJoints(character)
+		end
+	end)
+end
+
+-- UI Controls
+local function tweenUI(targetFOV, targetColor, targetText)
+	local tweenInfo = TweenInfo.new(0.4, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+	TweenService:Create(camera, tweenInfo, {FieldOfView = targetFOV}):Play()
+	TweenService:Create(SpeedButton, tweenInfo, {BackgroundColor3 = targetColor}):Play()
+	SpeedButton.Text = targetText
+end
+
+SpeedButton.MouseButton1Click:Connect(function()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	
+	isSpeedEnabled = not isSpeedEnabled
+	
+	if isSpeedEnabled then
+		humanoid.WalkSpeed = fastSpeed
+		tweenUI(fastFOV, Color3.fromRGB(0, 130, 200), "SPEED: ON")
+		startAuraMovement(character, humanoid)
+	else
+		humanoid.WalkSpeed = normalSpeed
+		tweenUI(normalFOV, Color3.fromRGB(35, 35, 35), "SPEED: OFF")
+		if movementConnection then movementConnection:Disconnect() end
+		resetJoints(character)
+	end
+end)
+
+player.CharacterAdded:Connect(function(newCharacter)
+	isSpeedEnabled = false
+	if movementConnection then movementConnection:Disconnect() end
+	SpeedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	SpeedButton.Text = "SPEED: OFF"
+	camera.FieldOfView = normalFOV
+end)
